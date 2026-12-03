@@ -50,7 +50,7 @@ SPT 服务端在下发 bot 前把每个 PMC 的阵营压成 Savage（`BotControl
 开 `Verbose = true` 后看 `BepInEx/LogOutput.log`：
 
 ```
-No PMC Truce 2.1.0 已加载（Side 还原=True，敌意调整=True，跨营=AlwaysEnemies/-1，同营=True/100）。
+No PMC Truce 2.1.1 已加载（Side 还原=True，敌意调整=True，跨营=AlwaysEnemies/-1，同营=True/100）。
 [restore/ChooseProfile] pmcUSEC: Savage -> Usec (nick=..., total=1)
 [hostility] 敌意表已修正（第 1 次应用，PMC 条目 2 条）：跨营模式=AlwaysEnemies，... 同营概率改写 2。
 ```
@@ -59,7 +59,12 @@ No PMC Truce 2.1.0 已加载（Side 还原=True，敌意调整=True，跨营=Alw
 
 ## 兼容性
 
+已验证游戏版本：**1.3.0.1.48558（SPT 5.0 BE）** 与 **1.3.5.1.48982**。
+
 只 patch `BotCreationData.ChooseProfile`、`BotOwner.Create`、`BotGroupHostility` 构造器三处。已扫描 `BepInEx/plugins` 下全部 DLL，无其它插件占用这些目标。不改刷怪、不写配置，可与 KORD BREACH、For Humanity、BetterEFT、DynamicMaps 等共存。所有补丁体内部 try/catch，失败只记日志，不影响游戏启动。
+
+48982 实测（海关局，小记）：三个补丁点全部命中，`ChooseProfile` 还原 12 次（4 BEAR + 8 USEC）全部正确，敌意表按 `AlwaysEnemies` 改写完成，插件零报错。SPT 官方 48982 仍未修复该问题——`BotController` 的 Side 压制代码原样保留，`PmcBotSidePatch` 虽在源码树内，但其 csproj 未被构建引用，不随发行版编译。
+
 
 ## 构建
 

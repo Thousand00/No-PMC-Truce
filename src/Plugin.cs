@@ -27,7 +27,7 @@ public sealed class Plugin : BasePlugin
 {
     public const string PluginGuid = "com.dsh.nopmctruce";
     public const string PluginName = "No PMC Truce";
-    public const string PluginVersion = "2.1.0";
+    public const string PluginVersion = "2.1.1";
 
     internal static ManualLogSource Logger = null!;
 

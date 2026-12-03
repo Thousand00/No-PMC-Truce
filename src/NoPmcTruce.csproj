@@ -5,7 +5,7 @@
     <AssemblyName>NoPmcTruce</AssemblyName>
     <RootNamespace>NoPmcTruce</RootNamespace>
     <!-- 与 Plugin.cs 里的 PluginVersion 保持一致，影响 deps.json / 文件版本信息 -->
-    <Version>2.1.0</Version>
+    <Version>2.1.1</Version>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
