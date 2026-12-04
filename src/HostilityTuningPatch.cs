@@ -13,9 +13,14 @@ namespace NoPmcTruce;
 /// 切入口：<c>BotGroupHostility(BotsGroup, BotOwner, Il2CppReferenceArray&lt;AdditionalHostilitySettings&gt;, BotsController)</c>。
 /// 客户端 5.0 每个 BotsGroup 创建时都会 new 一个 BotGroupHostility，并把 backend 下发的整张 AHS
 /// 交给它，由它把 AlwaysFriends / Neutral / ChancedEnemies / 各行为字段灌进 BotGroupInnerHostilityData。
-/// 在这之前改表，改动会被正常带进内层结构，不需要绕任何业务逻辑。
 ///
 /// 只改 pmcBEAR 与 pmcUSEC 两条目里「指向另一个 PMC 阵营」的部分，其余角色一律不动。
+///
+/// 2.1.2 起改为「克隆后替换」：绝不在原地修改服务端下发的那份共享表。
+/// 旧实现在共享对象上直接换掉 AlwaysEnemies / Neutral / AlwaysFriends / ChancedEnemies 的底层数组，
+/// 而此前构造好的 BotGroupInnerHostilityData 可能仍持有旧数组的原生指针 —— 旧数组被 GC 回收后
+/// 原生侧再读就是 use-after-free，表现为原生构造器体内抛出、托管栈上却没有我们的帧。
+/// 现在整表深拷贝一份，原表完全不动，既消除该风险，也让并发读者永远看到一致快照。
 /// </summary>
 [HarmonyPatch]
 internal static class HostilityTuningPatch
@@ -28,9 +33,6 @@ internal static class HostilityTuningPatch
         WildSpawnType.peacefullZryachiyEvent,
         WildSpawnType.ravangeZryachiyEvent,
     };
-
-    /// <summary>已处理过的 AHS 表实例（按原生指针），避免每个 BotsGroup 都重复遍历同一份数据。</summary>
-    private static readonly HashSet<IntPtr> TouchedTables = new();
 
     private static int _appliedCount;
 
@@ -48,7 +50,7 @@ internal static class HostilityTuningPatch
     }
 
     [HarmonyPrefix]
-    private static void Prefix(Il2CppReferenceArray<AdditionalHostilitySettings>? backendAdditionalHostilitySettings)
+    private static void Prefix(ref Il2CppReferenceArray<AdditionalHostilitySettings>? backendAdditionalHostilitySettings)
     {
         try
         {
@@ -64,40 +66,211 @@ internal static class HostilityTuningPatch
                 return;
             }
 
-            var tablePtr = backendAdditionalHostilitySettings.Pointer;
-            lock (TouchedTables)
+            // 每次构造都克隆一份新表：原表不动，构造器之间也不共享可变状态。
+            // 这里刻意不做「源表指针 → 克隆表」的缓存 —— 指针可能在原表释放后被复用，
+            // 命中过期克隆的代价远高于重新克隆一次的开销。
+            var replacement = CloneTable(backendAdditionalHostilitySettings);
+
+            var report = Apply(replacement);
+
+            if (report.Touched > 0)
             {
-                if (!TouchedTables.Add(tablePtr))
-                {
-                    return; // 同一份表只改一次。
-                }
+                _appliedCount++;
+                Plugin.Logger.LogInfo(
+                    $"[hostility] 敌意表已修正（第 {_appliedCount} 次应用，PMC 条目 {report.Touched} 条，克隆=True）："
+                    + $"跨营模式={Plugin.CrossFactionBehaviour.Value}，"
+                    + $"中性移除 {report.NeutralRemoved}，友好移除 {report.FriendsRemoved}，"
+                    + $"跨营敌对加入 {report.EnemiesAdded}，跨营概率改写 {report.ChanceChanged}，"
+                    + $"同营概率改写 {report.SameChanceChanged}。");
+            }
+            else if (Plugin.VerboseLog.Value)
+            {
+                Plugin.Logger.LogInfo("[hostility] 表中没有 PMC 条目，本次无需改动（仍使用克隆表）。");
             }
 
-            var report = Apply(backendAdditionalHostilitySettings);
-
-            if (report.Touched == 0)
+            // 把克隆表交回原版构造器：原表一个字节都没动。
+            // 同时把它钉在静态列表里，避免 Prefix 返回后克隆表被 GC 回收、
+            // 而构造器只留了它的原生指针。
+            lock (RetainedClones)
             {
-                if (Plugin.VerboseLog.Value)
+                if (RetainedClones.Count >= RetainedClonesLimit)
                 {
-                    Plugin.Logger.LogInfo("[hostility] 表中没有 PMC 条目，本次无需改动。");
+                    Plugin.Logger.LogWarning(
+                        $"[hostility] 已钉住 {RetainedClones.Count} 份克隆表，超过上限，清空重来（正常对局不会发生）。");
+                    RetainedClones.Clear();
                 }
 
-                return;
+                RetainedClones.Add(replacement);
             }
 
-            _appliedCount++;
-            Plugin.Logger.LogInfo(
-                $"[hostility] 敌意表已修正（第 {_appliedCount} 次应用，PMC 条目 {report.Touched} 条）："
-                + $"跨营模式={Plugin.CrossFactionBehaviour.Value}，"
-                + $"中性移除 {report.NeutralRemoved}，友好移除 {report.FriendsRemoved}，"
-                + $"跨营敌对加入 {report.EnemiesAdded}，跨营概率改写 {report.ChanceChanged}，"
-                + $"同营概率改写 {report.SameChanceChanged}。");
+            backendAdditionalHostilitySettings = replacement;
         }
         catch (Exception ex)
         {
             // 敌意调整是增强项，失败绝不能影响 bot 正常生成。
-            Plugin.Logger.LogError($"[hostility] 修正敌意表时出错（已忽略，表保持原样）：{ex}");
+            Plugin.Logger.LogError($"[hostility] 修正敌意表时出错（已忽略，沿用原表）：{ex}");
         }
+    }
+
+    private static bool _verified;
+
+    /// <summary>
+    /// 已交给原版构造器的全部克隆表。
+    ///
+    /// 克隆表是纯托管对象：若无人持有，Prefix 返回后它随时可能被 GC 回收，
+    /// 而原版构造器可能只保存了它的原生指针 —— 那会制造出一个我们自己引入的
+    /// use-after-free。这里把每一份克隆表都钉住，保证构造器持有的任何一份都不会被回收。
+    /// 单份克隆表只有几百字节，一局内 BotsGroup 数量有限，整体开销可忽略。
+    /// </summary>
+    private static readonly List<Il2CppReferenceArray<AdditionalHostilitySettings>> RetainedClones = new();
+
+    /// <summary>钉住克隆表的上限；正常对局远达不到，达到后清空并记一条日志。</summary>
+    private const int RetainedClonesLimit = 4096;
+
+    /// <summary>
+    /// 一次性自检：确认原版构造器真的吃到了我们的克隆表。
+    ///
+    /// Harmony 的 <c>ref</c> 前缀参数在 IL2CPP interop 上存在兼容性差异 —— 若替换静默失效，
+    /// 原版构造器仍会用原表，第二层就白做了。这里在构造完成后回读内层结构：
+    /// AlwaysEnemies 模式要求 <c>_EnemiesByBackendHostility</c> 里出现对方阵营。
+    /// </summary>
+    [HarmonyPostfix]
+    private static void Postfix(BotGroupHostility __instance, BotOwner initialBot)
+    {
+        if (_verified || !Plugin.EnableHostilityTuning.Value)
+        {
+            return;
+        }
+
+        try
+        {
+            var inner = __instance._InnerHostilityData_k__BackingField;
+            if (inner is null)
+            {
+                return;
+            }
+
+            var role = initialBot?.Profile?.Info?.Settings?.Role;
+            if (role is not (WildSpawnType.pmcBEAR or WildSpawnType.pmcUSEC))
+            {
+                return;
+            }
+
+            var opponent = role == WildSpawnType.pmcBEAR
+                ? WildSpawnType.pmcUSEC
+                : WildSpawnType.pmcBEAR;
+
+            var enemies = inner._EnemiesByBackendHostility_k__BackingField;
+            var friends = inner._AlwaysFriendsByBackendHostility_k__BackingField;
+
+            var inEnemies = enemies is not null && enemies.Contains(opponent);
+            var inFriends = friends is not null && friends.Contains(opponent);
+
+            // 取到值之后再置位：否则中途抛异常会白白用掉唯一一次自检机会。
+            _verified = true;
+
+            Plugin.Logger.LogInfo(
+                $"[verify] 克隆表已送达原版构造器（leader={role}）："
+                + $"对方 {opponent} 在 Enemies={inEnemies}，在 Friends={inFriends}。"
+                + (Plugin.CrossFactionBehaviour.Value == "AlwaysEnemies" && !inEnemies
+                    ? " ⚠ 期望在 Enemies 里却没有 —— ref 替换可能未生效，第二层实际没起作用。"
+                    : " （注：此值只说明敌意表被原版构造器接收，不等于局内一定会交火。）"));
+        }
+        catch (Exception ex)
+        {
+            Plugin.Logger.LogError($"[verify] 自检失败（不影响运行）：{ex}");
+        }
+    }
+
+    /// <summary>
+    /// 整表深拷贝：新数组 + 新条目 + 新子数组 + 新 ChancedEnemy 元素。
+    /// 原表与其中的任何对象都不会被后续修改触及。
+    /// </summary>
+    private static Il2CppReferenceArray<AdditionalHostilitySettings> CloneTable(
+        Il2CppReferenceArray<AdditionalHostilitySettings> source)
+    {
+        var clone = new Il2CppReferenceArray<AdditionalHostilitySettings>(source.Length);
+
+        for (var i = 0; i < source.Length; i++)
+        {
+            AdditionalHostilitySettings? entry;
+            try
+            {
+                entry = source[i];
+            }
+            catch (Exception)
+            {
+                continue; // 个别元素为空指针时不中断整表克隆。
+            }
+
+            if (entry is null)
+            {
+                continue;
+            }
+
+            var copy = new AdditionalHostilitySettings
+            {
+                BotRole = entry.BotRole,
+                AlwaysEnemies = CloneStruct(entry.AlwaysEnemies),
+                Warn = CloneStruct(entry.Warn),
+                Neutral = CloneStruct(entry.Neutral),
+                AlwaysFriends = CloneStruct(entry.AlwaysFriends),
+                ChancedEnemies = CloneChanced(entry.ChancedEnemies),
+                SavagePlayerBehaviour = entry.SavagePlayerBehaviour,
+                SavageEnemyChance = entry.SavageEnemyChance,
+                BearPlayerBehaviour = entry.BearPlayerBehaviour,
+                BearEnemyChance = entry.BearEnemyChance,
+                UsecPlayerBehaviour = entry.UsecPlayerBehaviour,
+                UsecEnemyChance = entry.UsecEnemyChance,
+            };
+
+            clone[i] = copy;
+        }
+
+        return clone;
+    }
+
+    private static Il2CppStructArray<WildSpawnType>? CloneStruct(Il2CppStructArray<WildSpawnType>? source)
+    {
+        if (source is null)
+        {
+            return null;
+        }
+
+        var copy = new Il2CppStructArray<WildSpawnType>(source.Length);
+        for (var i = 0; i < source.Length; i++)
+        {
+            copy[i] = source[i];
+        }
+
+        return copy;
+    }
+
+    private static Il2CppReferenceArray<AdditionalHostilitySettings.ChancedEnemy>? CloneChanced(
+        Il2CppReferenceArray<AdditionalHostilitySettings.ChancedEnemy>? source)
+    {
+        if (source is null)
+        {
+            return null;
+        }
+
+        var copy = new Il2CppReferenceArray<AdditionalHostilitySettings.ChancedEnemy>(source.Length);
+        for (var i = 0; i < source.Length; i++)
+        {
+            var item = source[i];
+            if (item is null)
+            {
+                continue;
+            }
+
+            copy[i] = new AdditionalHostilitySettings.ChancedEnemy
+            {
+                Role = item.Role,
+                EnemyChance = item.EnemyChance,
+            };
+        }
+
+        return copy;
     }
 
     private static Report Apply(Il2CppReferenceArray<AdditionalHostilitySettings> table)
@@ -183,7 +356,7 @@ internal static class HostilityTuningPatch
         return report;
     }
 
-    // ---------- 具体写操作 ----------
+    // ---------- 具体写操作（全部作用于克隆表，不碰原表）----------
 
     /// <summary>把某个角色从 Neutral 或 AlwaysFriends 数组里去掉；保留 Zryachiy 系（可配置）。</summary>
     private static int RemoveRole(

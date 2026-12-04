@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
@@ -27,7 +28,7 @@ public sealed class Plugin : BasePlugin
 {
     public const string PluginGuid = "com.dsh.nopmctruce";
     public const string PluginName = "No PMC Truce";
-    public const string PluginVersion = "2.1.1";
+    public const string PluginVersion = "2.1.2";
 
     internal static ManualLogSource Logger = null!;
 
@@ -158,12 +159,98 @@ public sealed class Plugin : BasePlugin
                 $"{PluginName} {PluginVersion} 已加载（Side 还原={EnableSideRestore.Value}，"
                 + $"敌意调整={EnableHostilityTuning.Value}，跨营={CrossFactionBehaviour.Value}/{CrossFactionChance.Value}，"
                 + $"同营={EnableSameFaction.Value}/{SameFactionChance.Value}）。");
+
+            if (VerboseLog.Value)
+            {
+                InstallExceptionHooks();
+            }
         }
         catch (Exception ex)
         {
             // 绝不把异常抛给 BepInEx 加载链：补丁失败只应影响本功能，不该让游戏起不来。
             Logger.LogError($"{PluginName} 补丁应用失败，功能未生效（游戏其余部分不受影响）：{ex}");
         }
+    }
+
+    /// <summary>
+    /// 排查用异常钩子：只在 Verbose 开启时挂载。
+    ///
+    /// 崩溃栈停在 `DMD&lt;BotGroupHostility:.ctor&gt;` 时，仅凭日志无法判断是原生访问违例
+    /// 还是托管异常跨 native→managed 边界 —— 这两者的处理方式完全不同。
+    /// FirstChanceException 能抓到「曾经抛出但被吞掉」的异常，UnhandledException
+    /// 能拿到最终逃逸出去的那个异常的类型与消息，是唯一能把两者区分开的证据。
+    /// </summary>
+    private static void InstallExceptionHooks()
+    {
+        try
+        {
+            AppDomain.CurrentDomain.FirstChanceException += (_, e) =>
+            {
+                var ex = e.Exception;
+
+                // FirstChance 会把 Unity 里所有「抛出后立刻被吞掉」的异常都送来，
+                // 其中绝大多数与敌意判定无关。只记录与 BotGroupHostility 相关的，
+                // 否则日志会被刷爆、真正有用的那几条被淹没。
+                if (!IsHostilityRelated(ex))
+                {
+                    return;
+                }
+
+                Logger.LogWarning(
+                    $"[exc/first] {ex.GetType().FullName}: {ex.Message}"
+                    + $" | tid={Environment.CurrentManagedThreadId} | {Trim(ex.StackTrace)}");
+            };
+
+            AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            {
+                if (e.ExceptionObject is Exception ex)
+                {
+                    Logger.LogError(
+                        $"[exc/unhandled] {ex.GetType().FullName}: {ex.Message}"
+                        + $" | tid={Environment.CurrentManagedThreadId} | {Trim(ex.StackTrace)}");
+                }
+                else
+                {
+                    Logger.LogError($"[exc/unhandled] 非托管异常对象：{e.ExceptionObject}");
+                }
+            };
+
+            Logger.LogInfo("[exc] 已挂载异常钩子（Verbose 开启）。");
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError($"[exc] 挂载异常钩子失败（不影响运行）：{ex}");
+        }
+    }
+
+    /// <summary>只关心敌意表构造链路上抛出的异常。</summary>
+    private static bool IsHostilityRelated(Exception ex)
+    {
+        for (var cur = ex; cur is not null; cur = cur.InnerException)
+        {
+            if (cur.StackTrace is { } st
+                && (st.Contains("BotGroupHostility", StringComparison.Ordinal)
+                    || st.Contains("BotGroupInnerHostilityData", StringComparison.Ordinal)
+                    || st.Contains("HostilityTuningPatch", StringComparison.Ordinal)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>栈只保留前几帧，避免日志被长栈刷爆。</summary>
+    private static string Trim(string? stackTrace)
+    {
+        if (string.IsNullOrEmpty(stackTrace))
+        {
+            return "(无栈)";
+        }
+
+        var lines = stackTrace.Split('\n');
+        var take = Math.Min(lines.Length, 6);
+        return string.Join(" | ", lines.Take(take).Select(l => l.Trim()));
     }
 
     /// <summary>补丁点首次命中时无条件记录一行。</summary>
