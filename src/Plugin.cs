@@ -28,7 +28,7 @@ public sealed class Plugin : BasePlugin
 {
     public const string PluginGuid = "com.dsh.nopmctruce";
     public const string PluginName = "No PMC Truce";
-    public const string PluginVersion = "2.1.2";
+    public const string PluginVersion = "2.2.0";
 
     internal static ManualLogSource Logger = null!;
 
@@ -72,9 +72,11 @@ public sealed class Plugin : BasePlugin
         EnableSideRestore = Config.Bind(
             "1. 核心修复",
             "EnableSideRestore",
-            true,
-            "把 PMC 的 Info.Side 从 Savage 还原成 Bear / Usec。\n"
-            + "这是整个修复的前提，关闭后本插件不会有任何效果。");
+            false,
+            "旧版兼容兜底：自己把 PMC 的 Info.Side 从 Savage 还原成 Bear / Usec。\n"
+            + "5.0x-dev（2026-12-10 起）的官方包已含 PmcBotSidePatch，默认应保持 false 避免重复；\n"
+            + "只有搭配未修复 Side 的旧版（4.1.6 / 未打官方补丁的包）时才需开启，\n"
+            + "否则第 2、3 层的敌意修正会因目标 Side=Savage 落到 Warn 而失效。");
 
         EnableHostilityTuning = Config.Bind(
             "1. 核心修复",

@@ -3,12 +3,12 @@
 修复 SPT 5.0（EFT 1.3.0.1.48558 / 1.3.5.1.48982）里 **USEC 与 BEAR 的 PMC 不互相攻击**的问题。
 
 - GUID：`com.dsh.nopmctruce`
-- 版本：2.1.2
+- 版本：2.2.0
 - 依赖：BepInEx 5（IL2CPP）、sptushonka（SPT 客户端本体）
 
 ## 根因
 
-SPT 服务端在下发 bot 前把每个 PMC 的阵营压成 Savage（`BotController.cs:290-294`，注释写明客户端要求如此）。4.1.x 由客户端补丁在 `BotCreationData.ChooseProfile` 里还原，**5.0 发行版没有这个补丁**。
+SPT 服务端在下发 bot 前把每个 PMC 的阵营压成 Savage（`BotController.cs:290-294`，注释写明客户端要求如此）。4.1.x 由客户端补丁在 `BotCreationData.ChooseProfile` 里还原；**2026-12-10 起的 5.0x-dev 官方包已重新带上 `PmcBotSidePatch`**（编在 `SPTushonka.Custom.dll` 里），默认启用。该补丁只还原 Side，不碰敌意表，所以装了官方包的 PMC 仍按原版低概率判定——这正是本 mod 要补的部分。
 
 于是客户端里所有 PMC 的 `Profile.Info.Side` 都是 `Savage`，USEC / BEAR 只剩 `Settings.Role`（51 / 52）的区别。而敌意判定按**目标的 Side** 选行为字段：Bear→`BearPlayerBehaviour`、Usec→`UsecPlayerBehaviour`、**Savage→`SavagePlayerBehaviour`**。地图数据里 PMC 条目的前两者是 `ChancedEnemies`，后者是 `Warn`（只警告不攻击）——所有 PMC 作目标都落到最后一档，服务端那份敌对的表被完全旁路。
 
@@ -16,7 +16,7 @@ SPT 服务端在下发 bot 前把每个 PMC 的阵营压成 Savage（`BotControl
 
 三层，都只改客户端内存，不碰配置文件与游戏文件。
 
-**1. 还原阵营（前提）** — 在 `BotCreationData.ChooseProfile`（4.1.x 官方位置）与 `BotOwner.Create`（兜底）两个 postfix 里，把 pmcBEAR 的 `Info.Side` 写回 `Bear`、pmcUSEC 写回 `Usec`。写的是 `ProfileInfo._Side_k__BackingField`，因为 5.0 里 `Info.Side` 的 setter 是 protected。
+**1. 还原阵营（旧版兼容兜底，默认关闭）** — 官方 5.0x-dev 包已含 `PmcBotSidePatch`，这层默认无需本 mod 插手。只有搭配未修 Side 的旧版时才需手动开启 `EnableSideRestore`：在 `BotCreationData.ChooseProfile` 与 `BotOwner.Create` 两个 postfix 里，把 pmcBEAR 的 `Info.Side` 写回 `Bear`、pmcUSEC 写回 `Usec`。写的是 `ProfileInfo._Side_k__BackingField`，因为 5.0 里 `Info.Side` 的 setter 是 protected。该逻辑是幂等的（已是目标值就跳过），与官方补丁共存不会冲突。
 
 **2. 跨营敌意** — 在 `BotGroupHostility` 构造前修正服务端下发的敌意表，只动 pmcBEAR / pmcUSEC 条目里指向对方的项。2.1.2 起改为**克隆后替换**：整表深拷贝一份交给原版构造器，服务端下发的那份共享表一个字节都不动（见下方「关于 2.1.2」）。
 
@@ -26,7 +26,7 @@ SPT 服务端在下发 bot 前把每个 PMC 的阵营压成 Savage（`BotControl
 
 | 节 | 项 | 默认 | 说明 |
 |---|---|---|---|
-| 1. 核心修复 | `EnableSideRestore` | `true` | 阵营还原总开关，关掉则本插件无效 |
+| 1. 核心修复 | `EnableSideRestore` | `false` | **旧版兼容兜底**。官方包已修 Side，默认关闭；搭配未修 Side 的旧版（4.1.6 / 未打补丁的包）时才开 |
 | 1. 核心修复 | `EnableHostilityTuning` | `true` | 第 2、3 层的总开关 |
 | 2. 跨营敌意 | `Behaviour` | `AlwaysEnemies` | `RespectBackend` 按服务端原值 / `Chanced` 按概率 / `AlwaysEnemies` 无条件敌对 |
 | 2. 跨营敌意 | `Chance` | `-1` | `Chanced` 模式下的跨营概率。`-1` 不干预，沿用原值（海关/森林 25、灯塔 35、立交桥 15、迷宫 75） |
@@ -50,13 +50,13 @@ SPT 服务端在下发 bot 前把每个 PMC 的阵营压成 Savage（`BotControl
 开 `Verbose = true` 后看 `BepInEx/LogOutput.log`：
 
 ```
-No PMC Truce 2.1.2 已加载（Side 还原=True，敌意调整=True，跨营=AlwaysEnemies/-1，同营=True/100）。
+No PMC Truce 2.2.0 已加载（Side 还原=False，敌意调整=True，跨营=AlwaysEnemies/-1，同营=True/100）。
 [restore/ChooseProfile] pmcUSEC: Savage -> Usec (nick=..., total=1)
 [hostility] 敌意表已修正（第 1 次应用，PMC 条目 2 条，克隆=True）：跨营模式=AlwaysEnemies，... 同营概率改写 2。
 [verify] 克隆表已送达原版构造器（leader=pmcUSEC）：对方 pmcBEAR 在 Enemies=True，在 Friends=False。
 ```
 
-出现 `Savage -> Usec` / `Savage -> Bear` 即第 1 层生效；`同营概率改写 2` 是原版缺失项被补上的证据（正常恒为 2）。另有一行 `[verify] 克隆表已送达原版构造器（leader=...）：对方 ... 在 Enemies=True` 会打印一次，用来确认克隆表确实被原版构造器接收。
+出现 `Savage -> Usec` / `Savage -> Bear` 即第 1 层生效（默认关闭时不会出现，属正常——Side 由官方包负责）；`同营概率改写 2` 是原版缺失项被补上的证据（正常恒为 2）。另有一行 `[verify] 克隆表已送达原版构造器（leader=...）：对方 ... 在 Enemies=True` 会打印一次，用来确认克隆表确实被原版构造器接收。
 
 ## 关于 2.1.2
 
@@ -72,7 +72,7 @@ No PMC Truce 2.1.2 已加载（Side 还原=True，敌意调整=True，跨营=Alw
 
 只 patch `BotCreationData.ChooseProfile`、`BotOwner.Create`、`BotGroupHostility` 构造器三处。已扫描 `BepInEx/plugins` 下全部 DLL，无其它插件占用这些目标。不改刷怪、不写配置，可与 KORD BREACH、For Humanity、BetterEFT、DynamicMaps 等共存。所有补丁体内部 try/catch，失败只记日志，不影响游戏启动。
 
-48982 实测（海关局，小记）：三个补丁点全部命中，`ChooseProfile` 还原 12 次（4 BEAR + 8 USEC）全部正确，敌意表按 `AlwaysEnemies` 改写完成，插件零报错。SPT 官方 48982 仍未修复该问题——`BotController` 的 Side 压制代码原样保留；客户端 `5.0x-dev` 分支全仓 79 个 `.cs` 里没有 `PmcBotSidePatch`（该补丁只存在于 `4.1x-dev` 分支），`SPTushonka.SinglePlayer/Patches/` 下只有 Cutscenes / Location / MainMenu / Progression 四个目录。
+2.1.2 在 48982 实测（海关局，小记）：三个补丁点全部命中，`ChooseProfile` 还原 12 次（4 BEAR + 8 USEC）全部正确，敌意表按 `AlwaysEnemies` 改写完成，插件零报错。2026-12-10 起官方 `5.0x-dev` 已提交 `SPTushonka.Custom/Patches/Bots/PmcBotSidePatch.cs`（提交 574d584c），Side 还原由官方承担；官方只做这一层，敌意表仍需本 mod 修正。
 
 
 ## 构建
