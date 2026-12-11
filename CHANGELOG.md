@@ -1,0 +1,34 @@
+# 更新日志
+
+## 2.2.0（2026-12-11）
+
+### 我干了什么
+
+- 排查确认「只装官方包 PMC 仍不互打」的原因：官方补丁只做第一层 Side 还原，没动敌意表——跨营仍是原版低概率，同营敌意条目原版缺失，所以依然不打。官方包不能替代本 mod。
+- 确认本 mod 的 Side 还原与官方补丁幂等共存（`TryRestore` 写入前判断已是目标值就跳过），功能上无需适配 20261210 版本。
+- `EnableSideRestore` 默认值 `true` → `false`：第一层交给官方，本 mod 专注第 2、3 层。保留旧版兼容——搭配 4.1.6 / 未打补丁的包时手动打开即可，否则敌意修正会因 Side=Savage 落到 Warn 而失效。
+- 版本号 2.1.2 → 2.2.0（`Plugin.cs` + `NoPmcTruce.csproj`）。
+- 更新 README：根因说明、配置默认值、验证示例，去掉「官方未修复」的旧表述。
+- 编译验证：0 警告 0 错误。
+- 安装到 `D:\EFT-5.0 BE\BepInEx\plugins\NoPmcTruce\`（DLL + deps.json）。
+- 推送 GitHub：`Thousand00/No-PMC-Truce` master，commit `b16f458`。
+
+### 官方修复（2026-12-10）
+
+- 官方提交 `574d584c`「Add bot difficulty and PMC side patches」，新增 `SPTushonka.Custom/Patches/Bots/PmcBotSidePatch.cs`（约 1 KB），经 `PatchManager(this, true)` 默认启用。
+- 做法：patch `BotCreationData.ChooseProfile` 的 postfix，按 `Settings.Role` 把 `Info.Side` 写回 `Bear` / `Usec`，抵消服务端 `BotController.cs:290-294` 把 PMC 压成 `Savage` 的行为。
+- 能力边界：只还原阵营，不改敌意表。跨营概率仍是原版值（海关/森林 25%、灯塔 35%、立交桥/街区 15%、迷宫 75%），同营敌意条目原版缺失、仍永不互打。
+- 一句话：官方修的是「把 PMC 当人看」，没修「让 PMC 互相开枪」。后者仍需本 mod。
+
+## 2.1.2（2026-12-04）
+
+- 敌意表改为整表克隆后替换，不再原地修改服务端下发的共享表，规避 use-after-free 风险；克隆表钉住防 GC，补异常钩子。
+- 48982 海关实测：三个补丁点全部命中，`ChooseProfile` 还原 12 次（4 BEAR + 8 USEC）全部正确，插件零报错。
+
+## 2.1.1（2026-12-03）
+
+- 版本号更新 + 补充 48982 兼容性说明，代码逻辑与 2.1.0 完全一致。
+
+## 2.1.0（2026-11-26）
+
+- 初版：修复 SPT 5.0 里 USEC / BEAR 的 PMC 不互相攻击。三层方案——还原 Side、跨营敌意（AlwaysEnemies / 概率）、同营敌意（补齐原版缺失的概率项）。
