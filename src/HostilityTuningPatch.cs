@@ -4,6 +4,7 @@ using System.Reflection;
 using EFT;
 using HarmonyLib;
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
+using SPTushonka.Reflection.Patching;
 
 namespace NoPmcTruce;
 
@@ -22,8 +23,7 @@ namespace NoPmcTruce;
 /// 原生侧再读就是 use-after-free，表现为原生构造器体内抛出、托管栈上却没有我们的帧。
 /// 现在整表深拷贝一份，原表完全不动，既消除该风险，也让并发读者永远看到一致快照。
 /// </summary>
-[HarmonyPatch]
-internal static class HostilityTuningPatch
+internal sealed class HostilityTuningPatch : ModulePatch
 {
     /// <summary>Zryachiy 系角色：默认保持与 PMC 友好（灯塔守卫）。</summary>
     private static readonly WildSpawnType[] ZryachiyRoles =
@@ -36,7 +36,7 @@ internal static class HostilityTuningPatch
 
     private static int _appliedCount;
 
-    private static MethodBase TargetMethod()
+    protected override MethodBase GetTargetMethod()
     {
         return AccessTools.Constructor(
             typeof(BotGroupHostility),
@@ -49,7 +49,7 @@ internal static class HostilityTuningPatch
             });
     }
 
-    [HarmonyPrefix]
+    [PatchPrefix]
     private static void Prefix(ref Il2CppReferenceArray<AdditionalHostilitySettings>? backendAdditionalHostilitySettings)
     {
         try
@@ -134,7 +134,7 @@ internal static class HostilityTuningPatch
     /// 原版构造器仍会用原表，第二层就白做了。这里在构造完成后回读内层结构：
     /// AlwaysEnemies 模式要求 <c>_EnemiesByBackendHostility</c> 里出现对方阵营。
     /// </summary>
-    [HarmonyPostfix]
+    [PatchPostfix]
     private static void Postfix(BotGroupHostility __instance, BotOwner initialBot)
     {
         if (_verified || !Plugin.EnableHostilityTuning.Value)

@@ -1,5 +1,24 @@
 # 更新日志
 
+## 2.3.0（2026-12-16）
+
+### 我干了什么（SPT 5.0 Mod 开发指南合规修复）
+
+- 通读 `D:\EFT-WORKS\WiKi\5.0 mod\AGENT-GUIDE-SPT-5.0.md`（SPT Wiki head d18c6cddfc），逐条对照 5 个源码文件。
+- **P0 合规修复**：三处 patch 全部由直接 Harmony（`[HarmonyPatch]` + `harmony.PatchAll`）迁移到 SPT 强制的 `ModulePatch` 体系（`SPTushonka.Reflection.Patching`）：
+  - `BotCreationData.ChooseProfile`、`BotOwner.Create` 两个 postfix 与 `BotGroupHostility` 构造器的 prefix/postfix 全部改继承 `ModulePatch`、attribute 换 `[PatchPrefix]`/`[PatchPostfix]`；
+  - `Plugin.cs` 用三个 `.Enable()` + `ModulePatch.Summarise()` 取代 `harmony.PatchAll`，并补 `[BepInDependency("com.sptushonka.core")]`；
+  - 指南 SPT0014 明确「直接 Harmony 会被 SPT 禁用」，旧写法属「现在能用、升级即爆」的定时炸弹。
+- **消除潜在 SPT0006**：`BotOwner.Create` 的 patch 目标改为显式传六个参数类型，避免未来新增重载时绑定到错误目标。
+- **构建期分析器**：`src/analyzers/` 随仓库携带 `SPTushonka.Analyzers.IL2CPP`（从 SP-Tushonka feed 拉取），csproj 加 `<Analyzer Include>`，每次构建自动跑 SPT0001–SPT0404 规则。
+- 版本号 2.2.0 → 2.3.0（`Plugin.cs` + `NoPmcTruce.csproj`）。
+- 编译验证：0 警告 0 错误；反编译产物确认三个 patch 类均为 `ModulePatch` 子类、attribute 正确；旧 Harmony 标记全清零。
+- 新增 csproj 对 `SPTushonka.Reflection.dll`（ModulePatch 所在程序集）的引用（Private=false，不打包）。
+
+### 功能变化
+
+无。本版是合规/健壮性修复，敌意修正逻辑与 2.2.0 完全一致；配置默认值不变。启动日志多一行 `No PMC Truce: N patch(es) applied`（SPT 官方汇总）。
+
 ## 2.2.0（2026-12-11）
 
 ### 我干了什么

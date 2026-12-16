@@ -5,7 +5,7 @@ using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
 using BepInEx.Unity.IL2CPP;
-using HarmonyLib;
+using SPTushonka.Reflection.Patching;
 
 namespace NoPmcTruce;
 
@@ -24,11 +24,12 @@ namespace NoPmcTruce;
 ///   3) 同营敌意：让不同小队的同阵营 PMC 之间也可能开战（原版同营永不互打）。
 /// </summary>
 [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
+[BepInDependency("com.sptushonka.core")]
 public sealed class Plugin : BasePlugin
 {
     public const string PluginGuid = "com.dsh.nopmctruce";
     public const string PluginName = "No PMC Truce";
-    public const string PluginVersion = "2.2.0";
+    public const string PluginVersion = "2.3.0";
 
     internal static ManualLogSource Logger = null!;
 
@@ -155,8 +156,10 @@ public sealed class Plugin : BasePlugin
 
         try
         {
-            var harmony = new Harmony(PluginGuid);
-            harmony.PatchAll(typeof(Plugin).Assembly);
+            new ChooseProfileSideRestorePatch().Enable();
+            new BotOwnerCreateSideRestorePatch().Enable();
+            new HostilityTuningPatch().Enable();
+            ModulePatch.Summarise(PluginName);
             Logger.LogInfo(
                 $"{PluginName} {PluginVersion} 已加载（Side 还原={EnableSideRestore.Value}，"
                 + $"敌意调整={EnableHostilityTuning.Value}，跨营={CrossFactionBehaviour.Value}/{CrossFactionChance.Value}，"

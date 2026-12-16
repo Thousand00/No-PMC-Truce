@@ -3,7 +3,7 @@
 修复 SPT 5.0（EFT 1.3.0.1.48558 / 1.3.5.1.48982）里 **USEC 与 BEAR 的 PMC 不互相攻击**的问题。
 
 - GUID：`com.dsh.nopmctruce`
-- 版本：2.2.0
+- 版本：2.3.0
 - 依赖：BepInEx 5（IL2CPP）、sptushonka（SPT 客户端本体）
 
 ## 根因
@@ -50,13 +50,16 @@ SPT 服务端在下发 bot 前把每个 PMC 的阵营压成 Savage（`BotControl
 开 `Verbose = true` 后看 `BepInEx/LogOutput.log`：
 
 ```
-No PMC Truce 2.2.0 已加载（Side 还原=False，敌意调整=True，跨营=AlwaysEnemies/-1，同营=True/100）。
+No PMC Truce 2.3.0 已加载（Side 还原=False，敌意调整=True，跨营=AlwaysEnemies/-1，同营=True/100）。
+No PMC Truce: 3 patch(es) applied
 [restore/ChooseProfile] pmcUSEC: Savage -> Usec (nick=..., total=1)
 [hostility] 敌意表已修正（第 1 次应用，PMC 条目 2 条，克隆=True）：跨营模式=AlwaysEnemies，... 同营概率改写 2。
 [verify] 克隆表已送达原版构造器（leader=pmcUSEC）：对方 pmcBEAR 在 Enemies=True，在 Friends=False。
 ```
 
 出现 `Savage -> Usec` / `Savage -> Bear` 即第 1 层生效（默认关闭时不会出现，属正常——Side 由官方包负责）；`同营概率改写 2` 是原版缺失项被补上的证据（正常恒为 2）。另有一行 `[verify] 克隆表已送达原版构造器（leader=...）：对方 ... 在 Enemies=True` 会打印一次，用来确认克隆表确实被原版构造器接收。
+
+`No PMC Truce: 3 patch(es) applied` 是 SPT `ModulePatch.Summarise()` 的输出（2.3.0 起）：三个补丁全部应用成功。若显示 `x/3` 或缺 patch，说明目标方法在当前游戏版本里变了。
 
 ## 关于 2.1.2
 
@@ -77,7 +80,7 @@ No PMC Truce 2.2.0 已加载（Side 还原=False，敌意调整=True，跨营=Al
 
 ## 构建
 
-需要本机有 SPT 安装（提供 BepInEx 与 interop 程序集引用）。
+需要本机有 SPT 安装（提供 BepInEx 与 interop 程序集引用）。`src/analyzers/` 下的 SPT IL2CPP 分析器（SPT0001–SPT0404）构建时自动加载；由于二进制未入仓，全新 clone 后需把分析器 DLL 放入该目录（可从 SP-Tushonka feed 的 `sptushonka.analyzers.il2cpp` 包解出），缺失时构建会报找不到 Analyzer。
 
 ```bash
 ./build.sh "D:\EFT-5.0 BE"
