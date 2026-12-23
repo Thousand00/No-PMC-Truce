@@ -5,7 +5,7 @@
     <AssemblyName>NoPmcTruce</AssemblyName>
     <RootNamespace>NoPmcTruce</RootNamespace>
     <!-- 与 Plugin.cs 里的 PluginVersion 保持一致，影响 deps.json / 文件版本信息 -->
-    <Version>2.3.0</Version>
+    <Version>2.3.1</Version>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -17,20 +17,35 @@
     <NoWarn>$(NoWarn);CS0436</NoWarn>
   </PropertyGroup>
 
-  <!-- 游戏目录可被 -p:GameDir= 覆盖，默认使用本机安装路径 -->
+  <!--
+    构建只需要 .NET SDK，不需要本机有 SPT 安装：
+    默认从 SP-Tushonka NuGet feed 拉 BepInEx / EscapeFromTushonka.GameLibs / SPTushonka.Modules
+    （feed 地址与 packageSourceMapping 在同级 NuGet.Config）。
+    如果本机有新版 SPT 且 feed 还没跟上，可显式传 -p:GameDir=<安装目录>
+    （或 ./build.sh <安装目录>）改用本地 BepInEx / interop / sptushonka 程序集。
+  -->
   <PropertyGroup>
-    <GameDir Condition="'$(GameDir)' == ''">D:\EFT-5.0 BE</GameDir>
+    <UseLocalGameLibs Condition="'$(GameDir)' != ''">true</UseLocalGameLibs>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(UseLocalGameLibs)' == 'true'">
     <BepInExCore>$(GameDir)\BepInEx\core</BepInExCore>
     <InteropDir>$(GameDir)\BepInEx\interop</InteropDir>
     <SptPluginDir>$(GameDir)\BepInEx\plugins\sptushonka</SptPluginDir>
   </PropertyGroup>
 
-  <!-- SPT 5.0 IL2CPP 规则集（SPT0001–SPT0404），构建期检查 patch/游戏类型误用 -->
-  <ItemGroup>
-    <Analyzer Include="analyzers\SPTushonka.Analyzers.IL2CPP.dll" />
+  <!-- 默认：NuGet feed（不需要游戏安装） -->
+  <ItemGroup Condition="'$(UseLocalGameLibs)' != 'true'">
+    <!-- BepInEx.Core / BepInEx.Unity.IL2CPP / 0Harmony / Il2CppInterop.Runtime -->
+    <PackageReference Include="BepInEx.Unity.IL2CPP" Version="6.0.0-be.*" IncludeAssets="compile" PrivateAssets="all" />
+    <!-- Assembly-CSharp / Il2Cppmscorlib / Il2CppSystem.Core / UnityEngine.CoreModule（仅编译期引用） -->
+    <PackageReference Include="EscapeFromTushonka.GameLibs" Version="1.3.5.1-*" PrivateAssets="all" />
+    <!-- SPTushonka.Core / SPTushonka.Reflection（ModulePatch 所在程序集）；同时带入 SPT IL2CPP 分析器 -->
+    <PackageReference Include="SPTushonka.Modules" Version="5.0.0-pre.*" IncludeAssets="compile" PrivateAssets="all" />
   </ItemGroup>
 
-  <ItemGroup>
+  <!-- 可选：-p:GameDir=... 时改用本机安装的程序集，不依赖 feed -->
+  <ItemGroup Condition="'$(UseLocalGameLibs)' == 'true'">
     <Reference Include="BepInEx.Core">
       <HintPath>$(BepInExCore)\BepInEx.Core.dll</HintPath>
       <Private>false</Private>
@@ -70,5 +85,7 @@
       <HintPath>$(InteropDir)\UnityEngine.CoreModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <!-- 本地引用模式不会自动带入 analyzer，需要手动提供：
+         <Analyzer Include="...\SPTushonka.Analyzers.IL2CPP.dll" /> -->
   </ItemGroup>
 </Project>

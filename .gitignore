@@ -9,6 +9,3 @@ obj/
 # release artifacts
 NoPmcTruce-*.zip
 RELEASE_NOTES.md
-
-# SPT IL2CPP analyzer 二进制（体积大，仅构建期使用；如需全新构建可从 SP-Tushonka feed 重新拉取）
-src/analyzers/*.dll

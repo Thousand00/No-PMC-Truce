@@ -1,5 +1,20 @@
 # 更新日志
 
+## 2.3.1（2026-12-23）
+
+### 变更
+
+- **默认构建改为 NuGet feed，不再要求本机有 SPT 安装、不再写死任何游戏路径**（社区可构建、可复制）：新增 `NuGet.Config`（SP-Tushonka 包源 + packageSourceMapping），`NoPmcTruce.csproj` 默认 PackageReference `BepInEx.Unity.IL2CPP` / `EscapeFromTushonka.GameLibs` / `SPTushonka.Modules`。分析器随 `SPTushonka.Modules` 自动带入，`src/analyzers/` 目录与对应的 `.gitignore` 条目移除。
+- `-p:GameDir=<安装目录>` 保留为可选项：feed 未跟进新 SPT 版本时改用本机安装的 BepInEx / interop / sptushonka 程序集（`build.sh` 位置参数 / `GAME_DIR` 环境变量）。
+- 去除 `build.sh` / `csproj` 里写死的本机游戏目录；README 构建段改为 feed 优先，适配 `1.3.5.1.48982`。
+- 版本号 2.3.0 → 2.3.1（`Plugin.cs` + `NoPmcTruce.csproj`）。
+
+### 验证
+
+- `dotnet build src -c Release`（feed-only，无游戏安装）：0 警告 0 错误；产物大小/DLL 与本地引用模式一致。
+- `dotnet build src -c Release -p:GameDir="D:\EFT-5.0"`（本地引用模式）：0 警告 0 错误。
+- 分析器 `SPTushonka.Analyzers.IL2CPP 1.3.5.1-48982.8` 随包加载、0 告警。
+
 ## 2.3.0（2026-12-16）
 
 ### 我干了什么（SPT 5.0 Mod 开发指南合规修复）

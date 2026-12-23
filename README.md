@@ -1,9 +1,9 @@
 # No PMC Truce
 
-修复 SPT 5.0（EFT 1.3.0.1.48558 / 1.3.5.1.48982）里 **USEC 与 BEAR 的 PMC 不互相攻击**的问题。
+修复 SPT 5.0（EFT 1.3.5.1.48982）里 **USEC 与 BEAR 的 PMC 不互相攻击**的问题。
 
 - GUID：`com.dsh.nopmctruce`
-- 版本：2.3.0
+- 版本：2.3.1
 - 依赖：BepInEx 5（IL2CPP）、sptushonka（SPT 客户端本体）
 
 ## 根因
@@ -80,13 +80,20 @@ No PMC Truce: 3 patch(es) applied
 
 ## 构建
 
-需要本机有 SPT 安装（提供 BepInEx 与 interop 程序集引用）。`src/analyzers/` 下的 SPT IL2CPP 分析器（SPT0001–SPT0404）构建时自动加载；由于二进制未入仓，全新 clone 后需把分析器 DLL 放入该目录（可从 SP-Tushonka feed 的 `sptushonka.analyzers.il2cpp` 包解出），缺失时构建会报找不到 Analyzer。
+只依赖 .NET SDK，**不需要本机安装游戏**：`NuGet.Config` 已配好 SP-Tushonka 包源，`NoPmcTruce.csproj` 默认从 feed 拉 BepInEx / EscapeFromTushonka.GameLibs / SPTushonka.Modules（含 SPT IL2CPP 分析器 SPT0001–SPT0404）。
 
 ```bash
-./build.sh "D:\EFT-5.0 BE"
+./build.sh
 ```
 
-产物在 `src/bin/Release/`。
+产物在 `src/bin/Release/`。如果 feed 尚未跟进某个新的 SPT 版本，可以改用本机安装的程序集：
+
+```bash
+./build.sh "D:\EFT-5.0"
+# 或 dotnet build src -c Release -p:GameDir="D:\EFT-5.0"
+```
+
+（`-p:GameDir=` 是可选项，仓库里没有任何写死的本机路径。）
 
 ## 许可
 
