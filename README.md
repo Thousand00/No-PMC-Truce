@@ -43,6 +43,8 @@ SPT 服务端在下发 bot 前把每个 PMC 的阵营压成 Savage（`BotControl
 
 把下载的 zip **解压到 SPT 根目录**（覆盖 `BepInEx/`），即得 `BepInEx/plugins/NoPmcTruce/NoPmcTruce.dll` 与 `NoPmcTruce.deps.json`。包内另含 `LICENSE` 与 `README.md`，可忽略或留存。
 
+默认配置界面为英文。中文用户可选用包内的 `com.dsh.nopmctruce.zh.cfg`：把它复制到 `BepInEx/config/com.dsh.nopmctruce.cfg`（覆盖首次生成的英文 cfg）即得到中文注释版——节名与键名保持不变，配置照常生效。
+
 卸载：删 `BepInEx/plugins/NoPmcTruce/` 目录，**并删** `BepInEx/config/com.dsh.nopmctruce.cfg`，否则重装会沿用旧设置。
 
 ## 验证
