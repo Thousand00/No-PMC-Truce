@@ -4,7 +4,7 @@
 
 ### 变更
 
-- **配置界面改为全英文**（面向国际社区）：`Config.Bind` 的节名与描述全部英文化（键名、默认值、取值范围不变）。包内附 `com.dsh.nopmctruce.zh.cfg` 中文注释版，复制到 `BepInEx/config/com.dsh.nopmctruce.cfg` 即可切换为中文。
+- **配置界面中英双语**：`Config.Bind` 的节名与描述同时给出英文与中文（节名形如 `1. Core Fix | 核心修复`，描述为英文正文 + `【中文】` 翻译段；键名、默认值、取值范围不变），面向国际社区的同时保留中文说明，开箱即用。
 - 发行 zip 顶层改为 SPT 根目录布局（`BepInEx/plugins/NoPmcTruce/...`，含 `LICENSE` 与 `README.md`），解压到 SPT 根目录即装好（Forge 目录结构要求）。
 - **默认构建改为 NuGet feed，不再要求本机有 SPT 安装、不再写死任何游戏路径**（社区可构建、可复制）：新增 `NuGet.Config`（SP-Tushonka 包源 + packageSourceMapping），`NoPmcTruce.csproj` 默认 PackageReference `BepInEx.Unity.IL2CPP` / `EscapeFromTushonka.GameLibs` / `SPTushonka.Modules`。分析器随 `SPTushonka.Modules` 自动带入，`src/analyzers/` 目录与对应的 `.gitignore` 条目移除。
 - `-p:GameDir=<安装目录>` 保留为可选项：feed 未跟进新 SPT 版本时改用本机安装的 BepInEx / interop / sptushonka 程序集（`build.sh` 位置参数 / `GAME_DIR` 环境变量）。

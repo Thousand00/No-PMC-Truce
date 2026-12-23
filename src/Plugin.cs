@@ -71,88 +71,116 @@ public sealed class Plugin : BasePlugin
         Logger = Log;
 
         EnableSideRestore = Config.Bind(
-            "1. Core Fix",
+            "1. Core Fix | 核心修复",
             "EnableSideRestore",
             false,
             "Legacy compatibility fallback: restores PMC Info.Side from Savage to Bear / Usec.\n"
-            + "Official 5.0x-dev builds since 2026-12-10 already include PmcBotSidePatch, so keep this false to avoid overlapping; \n"
+            + "Official 5.0x-dev builds since 2026-12-10 already include PmcBotSidePatch, so keep this false to avoid overlapping;\n"
             + "only enable it for older builds without the Side fix (4.1.6 / builds without the official patch).\n"
-            + "Otherwise layers 2 and 3 will not work, because target Side=Savage falls back to Warn.");
+            + "Otherwise layers 2 and 3 will not work, because target Side=Savage falls back to Warn.\n"
+            + "【中文】旧版兼容兜底：把 PMC 的 Info.Side 从 Savage 还原成 Bear / Usec。\n"
+            + "5.0x-dev（2026-12-10 起）的官方包已含 PmcBotSidePatch，默认应保持 false 避免重复；\n"
+            + "只有搭配未修复 Side 的旧版（4.1.6 / 未打官方补丁的包）时才需开启，\n"
+            + "否则第 2、3 层的敌意修正会因目标 Side=Savage 落到 Warn 而失效。");
 
         EnableHostilityTuning = Config.Bind(
-            "1. Core Fix",
+            "1. Core Fix | 核心修复",
             "EnableHostilityTuning",
             true,
             "Enables cross-faction hostility, same-faction hostility and relationship fixes.\n"
-            + "When disabled, only the server's original hostility table is used.");
+            + "When disabled, only the server's original hostility table is used.\n"
+            + "【中文】允许「跨营敌意」「同营敌意」「关系修正」各项生效。\n"
+            + "关闭后只用服务端下发的原始敌意表。");
 
         CrossFactionBehaviour = Config.Bind(
-            "2. Cross-Faction Hostility (USEC <-> BEAR)",
+            "2. Cross-Faction Hostility | 跨营敌意 (USEC <-> BEAR)",
             "Behaviour",
             "AlwaysEnemies",
             new ConfigDescription(
                 "How USEC and BEAR treat each other.\n"
                 + "RespectBackend = use the server's original value, no override;\n"
                 + "Chanced = roll against Chance below;\n"
-                + "AlwaysEnemies = always hostile, fight on sight (most intense).",
+                + "AlwaysEnemies = always hostile, fight on sight (most intense).\n"
+                + "【中文】USEC 与 BEAR 之间的敌对方式。\n"
+                + "RespectBackend = 完全按服务端原值，不做任何覆盖；\n"
+                + "Chanced = 按下面的 Chance 掷骰；\n"
+                + "AlwaysEnemies = 无条件敌对，见面就打（最激烈）。",
                 new AcceptableValueList<string>("RespectBackend", "Chanced", "AlwaysEnemies")));
 
         CrossFactionChance = Config.Bind(
-            "2. Cross-Faction Hostility (USEC <-> BEAR)",
+            "2. Cross-Faction Hostility | 跨营敌意 (USEC <-> BEAR)",
             "Chance",
             -1,
             new ConfigDescription(
                 "Cross-faction hostility probability (percent) when Behaviour = Chanced.\n"
                 + "-1 = no override, use server value (Customs/Woods 25, Lighthouse 35, Interchange/Streets 15, Labyrinth 75);\n"
                 + "0 = never attack each other; 100 = always attack each other.\n"
-                + "Ignored when Behaviour is AlwaysEnemies or RespectBackend.",
+                + "Ignored when Behaviour is AlwaysEnemies or RespectBackend.\n"
+                + "【中文】当 Behaviour = Chanced 时的跨营敌对概率（百分比）。\n"
+                + "-1 = 不干预，沿用服务端原值（海关/森林 25、灯塔 35、立交桥/街区 15、迷宫 75）；\n"
+                + "0 = 永不互相攻击；100 = 必然互相攻击。\n"
+                + "Behaviour 为 AlwaysEnemies 或 RespectBackend 时此项不起作用。",
                 new AcceptableValueRange<int>(-1, 100)));
 
         EnableSameFaction = Config.Bind(
-            "3. Same-Faction Hostility (USEC <-> USEC / BEAR <-> BEAR)",
+            "3. Same-Faction Hostility | 同营敌意 (USEC <-> USEC / BEAR <-> BEAR)",
             "EnableSameFaction",
             true,
             "Lets PMCs of the same faction but in different squads attack each other.\n"
             + "Vanilla treats same-faction PMCs as friendly forever; enabling this makes them roll against the chance below.\n"
-            + "Members of the same squad are not affected.");
+            + "Members of the same squad are not affected.\n"
+            + "【中文】让同阵营、但属于不同小队的 PMC 之间也可能互相攻击。\n"
+            + "原版设计里同阵营永远是友军（USEC 见 USEC 不打），开启后改为按下面的概率判定。\n"
+            + "同一小队内部的成员不会被这条影响。");
 
         SameFactionChance = Config.Bind(
-            "3. Same-Faction Hostility (USEC <-> USEC / BEAR <-> BEAR)",
+            "3. Same-Faction Hostility | 同营敌意 (USEC <-> USEC / BEAR <-> BEAR)",
             "SameFactionChance",
             100,
             new ConfigDescription(
                 "Same-faction hostility probability (percent), independent of the cross-faction chance.\n"
                 + "-1 = no override (vanilla: same-faction never fights each other);\n"
                 + "0 = never attack; 100 = always attack.\n"
-                + "For vanilla feel set -1 or disable the toggle above.",
+                + "For vanilla feel set -1 or disable the toggle above.\n"
+                + "【中文】同阵营之间的互相敌对概率（百分比），与跨营概率完全独立。\n"
+                + "-1 = 不干预（保持原版同营永不互打）；\n"
+                + "0 = 永不攻击；100 = 必然互相攻击。\n"
+                + "想保留原版手感就设 -1 或关掉上面的开关。",
                 new AcceptableValueRange<int>(-1, 100)));
 
         RemovePmcFromNeutral = Config.Bind(
-            "4. Relationship Fixes",
+            "4. Relationship Fixes | 关系修正",
             "RemovePmcFromNeutral",
             true,
             "Removes opposing PMCs from the Neutral list.\n"
-            + "Neutral takes priority over probability; staying in Neutral means they never fight.");
+            + "Neutral takes priority over probability; staying in Neutral means they never fight.\n"
+            + "【中文】把对手 PMC 从 Neutral（中立）列表里移除。\n"
+            + "中立优先级高于概率，留在 Neutral 里会导致永远不打。");
 
         RemovePmcFromAlwaysFriends = Config.Bind(
-            "4. Relationship Fixes",
+            "4. Relationship Fixes | 关系修正",
             "RemovePmcFromAlwaysFriends",
             true,
             "Removes opposing PMCs from the AlwaysFriends list.\n"
-            + "AlwaysFriends has the highest priority; leaving them there makes any fight impossible.");
+            + "AlwaysFriends has the highest priority; leaving them there makes any fight impossible.\n"
+            + "【中文】把对手 PMC 从 AlwaysFriends（永远友好）列表里移除。\n"
+            + "友好优先级最高，留着就绝无可能交火。");
 
         KeepZryachiyFriendly = Config.Bind(
-            "4. Relationship Fixes",
+            "4. Relationship Fixes | 关系修正",
             "KeepZryachiyFriendly",
             true,
             "Keeps PMCs friendly with the Zryachiy group (bossZryachiy / followerZryachiy / related event roles).\n"
-            + "When disabled those roles are also removed from the friendly list and PMCs will fight the Lighthouse guards.");
+            + "When disabled those roles are also removed from the friendly list and PMCs will fight the Lighthouse guards.\n"
+            + "【中文】保持 PMC 与 Zryachiy 系（bossZryachiy / followerZryachiy / 相关事件角色）的友好关系。\n"
+            + "关闭后这些角色也会被从友好列表里清掉，PMC 会和灯塔守卫打起来。");
 
         VerboseLog = Config.Bind(
-            "5. Diagnostics",
+            "5. Diagnostics | 诊断",
             "Verbose",
             false,
-            "Log each patch site on first hit, and every Side restore / hostility table change (for troubleshooting; can stay off normally).");
+            "Log each patch site on first hit, and every Side restore / hostility table change (for troubleshooting; can stay off normally).\n"
+            + "【中文】每个补丁点首次命中都打一行，且每次还原 Side / 修正敌意表都打日志（排查用，日常可关闭）。");
 
         try
         {
