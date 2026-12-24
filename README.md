@@ -3,7 +3,7 @@
 修复 SPT 5.0（EFT 1.3.5.1.48982）里 **USEC 与 BEAR 的 PMC 不互相攻击**的问题。
 
 - GUID：`com.dsh.nopmctruce`
-- 版本：2.3.1
+- 版本：2.3.2
 - 依赖：BepInEx 5（IL2CPP）、sptushonka（SPT 客户端本体）
 
 ## 根因
@@ -19,6 +19,8 @@ SPT 服务端在下发 bot 前把每个 PMC 的阵营压成 Savage（`BotControl
 **1. 还原阵营（旧版兼容兜底，默认关闭）** — 官方 5.0x-dev 包已含 `PmcBotSidePatch`，这层默认无需本 mod 插手。只有搭配未修 Side 的旧版时才需手动开启 `EnableSideRestore`：在 `BotCreationData.ChooseProfile` 与 `BotOwner.Create` 两个 postfix 里，把 pmcBEAR 的 `Info.Side` 写回 `Bear`、pmcUSEC 写回 `Usec`。写的是 `ProfileInfo._Side_k__BackingField`，因为 5.0 里 `Info.Side` 的 setter 是 protected。该逻辑是幂等的（已是目标值就跳过），与官方补丁共存不会冲突。
 
 **2. 跨营敌意** — 在 `BotGroupHostility` 构造前修正服务端下发的敌意表，只动 pmcBEAR / pmcUSEC 条目里指向对方的项。2.1.2 起改为**克隆后替换**：整表深拷贝一份交给原版构造器，服务端下发的那份共享表一个字节都不动（见下方「关于 2.1.2」）。
+
+部分地图（如低等级中心区 `sandbox`）服务端下发的 `AdditionalHostilitySettings` 为 null，原实现会直接跳过。2.3.2 起，遇到空表且当前构造的是 `pmcBEAR` / `pmcUSEC` 组时，插件会构造一份内置 PMC 兜底表（行为字段与 `sandbox_high` / `bigmap` 的 PMC 条目一致），再进入上述克隆 / 修正流程；非 PMC 组（scav、boss 等）保持原样跳过。
 
 **3. 同营敌意** — 原版同阵营永不互打，因为数据里根本没有「指向自己阵营」的概率项，查不到就不掷骰。这里补上该条目，让不同小队的同阵营 PMC 也能开战。小队内部不受影响。
 
@@ -52,9 +54,10 @@ SPT 服务端在下发 bot 前把每个 PMC 的阵营压成 Savage（`BotControl
 开 `Verbose = true` 后看 `BepInEx/LogOutput.log`：
 
 ```
-No PMC Truce 2.3.0 已加载（Side 还原=False，敌意调整=True，跨营=AlwaysEnemies/-1，同营=True/100）。
+No PMC Truce 2.3.2 已加载（Side 还原=False，敌意调整=True，跨营=AlwaysEnemies/-1，同营=True/100）。
 No PMC Truce: 3 patch(es) applied
 [restore/ChooseProfile] pmcUSEC: Savage -> Usec (nick=..., total=1)
+[hostility] 服务端敌意表为空（leader=pmcBEAR），使用内置 PMC 兜底表（pmcBEAR + pmcUSEC）。
 [hostility] 敌意表已修正（第 1 次应用，PMC 条目 2 条，克隆=True）：跨营模式=AlwaysEnemies，... 同营概率改写 2。
 [verify] 克隆表已送达原版构造器（leader=pmcUSEC）：对方 pmcBEAR 在 Enemies=True，在 Friends=False。
 ```

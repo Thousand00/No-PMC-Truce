@@ -50,7 +50,9 @@ internal sealed class HostilityTuningPatch : ModulePatch
     }
 
     [PatchPrefix]
-    private static void Prefix(ref Il2CppReferenceArray<AdditionalHostilitySettings>? backendAdditionalHostilitySettings)
+    private static void Prefix(
+        BotOwner initialBot,
+        ref Il2CppReferenceArray<AdditionalHostilitySettings>? backendAdditionalHostilitySettings)
     {
         try
         {
@@ -63,7 +65,17 @@ internal sealed class HostilityTuningPatch : ModulePatch
 
             if (backendAdditionalHostilitySettings is null)
             {
-                return;
+                var leaderRole = initialBot?.Profile?.Info?.Settings?.Role;
+                if (leaderRole is not (WildSpawnType.pmcBEAR or WildSpawnType.pmcUSEC))
+                {
+                    return;
+                }
+
+                // 低等级中心区 sandbox 等服务端不下发敌意表的地图：为 PMC 组构造内置兜底表，
+                // 再交给下面的现有流程（Apply / 钉表 / 替换）。
+                backendAdditionalHostilitySettings = BuildPmcFallbackTable();
+                Plugin.Logger.LogInfo(
+                    $"[hostility] 服务端敌意表为空（leader={leaderRole}），使用内置 PMC 兜底表（pmcBEAR + pmcUSEC）。");
             }
 
             // 每次构造都克隆一份新表：原表不动，构造器之间也不共享可变状态。
@@ -110,6 +122,31 @@ internal sealed class HostilityTuningPatch : ModulePatch
             // 敌意调整是增强项，失败绝不能影响 bot 正常生成。
             Plugin.Logger.LogError($"[hostility] 修正敌意表时出错（已忽略，沿用原表）：{ex}");
         }
+    }
+
+    /// <summary>
+    /// 服务端未下发 <c>AdditionalHostilitySettings</c> 时的 PMC 兜底表。
+    /// 行为字段与 sandbox_high / bigmap 的 PMC 条目一致；敌意数组留空，由后续 Apply 按配置填充。
+    /// </summary>
+    private static Il2CppReferenceArray<AdditionalHostilitySettings> BuildPmcFallbackTable()
+    {
+        var table = new Il2CppReferenceArray<AdditionalHostilitySettings>(2);
+        table[0] = CreatePmcFallbackEntry(WildSpawnType.pmcBEAR);
+        table[1] = CreatePmcFallbackEntry(WildSpawnType.pmcUSEC);
+        return table;
+    }
+
+    private static AdditionalHostilitySettings CreatePmcFallbackEntry(WildSpawnType role)
+    {
+        return new AdditionalHostilitySettings
+        {
+            BotRole = role,
+            SavagePlayerBehaviour = EWarnBehaviour.Warn,
+            BearPlayerBehaviour = EWarnBehaviour.ChancedEnemies,
+            BearEnemyChance = 100,
+            UsecPlayerBehaviour = EWarnBehaviour.ChancedEnemies,
+            UsecEnemyChance = 100,
+        };
     }
 
     private static bool _verified;

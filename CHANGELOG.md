@@ -1,5 +1,18 @@
 # 更新日志
 
+## 2.3.2（2026-12-24）
+
+### 变更
+
+- **修复低等级中心区 sandbox 不生效**：该类地图服务端 `AdditionalHostilitySettings` 为 null，原 Prefix 直接 `return`。现在当表为 null 且当前构造的组 leader 为 `pmcBEAR`/`pmcUSEC` 时，构造内置 PMC 兜底表（含 pmcBEAR、pmcUSEC 两条，行为字段与 `sandbox_high`/`bigmap` 的 PMC 条目一致：`SavagePlayerBehaviour=Warn`、`BearPlayerBehaviour=ChancedEnemies`/`BearEnemyChance=100`、`UsecPlayerBehaviour=ChancedEnemies`/`UsecEnemyChance=100`），再走现有克隆 / Apply / 钉表 / 替换流程；非 PMC 组（scav、boss 等）保持原行为，直接返回不受影响。
+- 新增 `[hostility] 服务端敌意表为空（leader=...），使用内置 PMC 兜底表（pmcBEAR + pmcUSEC）。` 日志便于验证。
+- 版本号 2.3.1 → 2.3.2（`Plugin.cs` + `NoPmcTruce.csproj`）。
+
+### 验证
+
+- `./build.sh`：0 警告 0 错误。
+- zip 结构沿用 2.3.1：`BepInEx/plugins/NoPmcTruce/NoPmcTruce.dll`、`NoPmcTruce.deps.json`、`LICENSE`、`README.md`。
+
 ## 2.3.1（2026-12-23）
 
 ### 变更
